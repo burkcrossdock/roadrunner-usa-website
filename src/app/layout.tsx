@@ -21,6 +21,9 @@ const fragment = Fragment_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
+  alternates: {
+    canonical: "./",
+  },
   title: {
     default: `${site.brand} · Dry van truckload, SoCal to Dallas`,
     template: `%s · ${site.brand}`,
@@ -29,6 +32,7 @@ export const metadata: Metadata = {
   applicationName: site.brand,
   openGraph: {
     type: "website",
+    url: "./",
     siteName: site.brand,
     title: `${site.brand} · ${site.tagline}`,
     description: `${site.legalName} hauls dry van full truckloads on the Southern California–Dallas round trip.`,

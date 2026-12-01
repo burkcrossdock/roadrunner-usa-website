@@ -52,7 +52,7 @@ Create a Web Service from the public GitHub repo, or apply the Blueprint.
 
 `npm start` binds to `0.0.0.0` on `process.env.PORT`. Render sets `PORT`; do not hard-code it.
 
-Set `NEXT_PUBLIC_SITE_URL` to the public `https://` origin. Set SMTP or Resend variables from `.env.example` so form mail reaches `info@rdrunnerusa.com`. Quote, tracking, and contact forms still submit when those are unset. The careers form needs SMTP or Resend so the CDL attachment can be delivered.
+The public site URL defaults to `https://www.rdrunnerusa.com`. `NEXT_PUBLIC_SITE_URL` or `SITE_URL` can override it. Localhost values are ignored in production. Set SMTP or Resend variables from `.env.example` so form mail reaches `info@rdrunnerusa.com`. Quote, tracking, and contact forms still submit when those are unset. The careers form needs SMTP or Resend so the CDL attachment can be delivered.
 
 ## Photos
 

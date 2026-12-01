@@ -4,9 +4,29 @@
  * that are not real facts about Roadrunner USA Inc.
  */
 
-export const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
-  "http://127.0.0.1:4317";
+const PRODUCTION_SITE_URL = "https://www.rdrunnerusa.com";
+
+function isLocalHost(hostname: string) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host === "::1";
+}
+
+function configuredSiteUrl() {
+  const raw = (process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL || "").trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (process.env.NODE_ENV === "production" && isLocalHost(url.hostname)) return null;
+    url.hash = "";
+    url.search = "";
+    return url.origin + (url.pathname === "/" ? "" : url.pathname.replace(/\/$/, ""));
+  } catch {
+    return null;
+  }
+}
+
+export const siteUrl = configuredSiteUrl() ?? PRODUCTION_SITE_URL;
 
 export const site = {
   legalName: "Roadrunner USA Inc",
