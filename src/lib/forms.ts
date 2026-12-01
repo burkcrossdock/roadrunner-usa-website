@@ -1,4 +1,4 @@
-export const formKinds = ["quote", "tracking", "career", "contact"] as const;
+export const formKinds = ["quote", "tracking", "career", "warehouse", "contact"] as const;
 
 export type FormKind = (typeof formKinds)[number];
 
@@ -16,6 +16,7 @@ export type FieldSpec = {
   max?: number;
   span?: "half" | "full";
   help?: string;
+  requiredError?: string;
 };
 
 export type FormSpec = {
@@ -223,6 +224,113 @@ export const formSpecs: Record<FormKind, FormSpec> = {
       },
     ],
   },
+  warehouse: {
+    kind: "warehouse",
+    title: "Warehouse application",
+    lede: "Tell us how to reach you and send a copy of your driver's license or state ID.",
+    submit: "Submit application",
+    success: "Application received. The office will be in touch.",
+    fields: [
+      {
+        name: "name",
+        label: "Full name",
+        type: "text",
+        required: true,
+        autoComplete: "name",
+        placeholder: "Your name",
+        maxLength: 120,
+      },
+      {
+        name: "phone",
+        label: "Phone",
+        type: "tel",
+        required: true,
+        autoComplete: "tel",
+        placeholder: "(555) 010-0142",
+        maxLength: 30,
+      },
+      {
+        name: "email",
+        label: "Email",
+        type: "email",
+        required: true,
+        autoComplete: "email",
+        placeholder: "you@email.com",
+        maxLength: 160,
+        span: "full",
+      },
+      {
+        name: "cityState",
+        label: "City and state",
+        type: "text",
+        required: true,
+        autoComplete: "off",
+        placeholder: "City, ST",
+        maxLength: 80,
+      },
+      {
+        name: "eighteen",
+        label: "Are you 18 or older?",
+        type: "text",
+        required: true,
+        requiredError: "Choose yes or no.",
+      },
+      {
+        name: "ssn",
+        label: "Social Security number",
+        type: "text",
+        required: true,
+        requiredError: "Enter your Social Security number.",
+        maxLength: 11,
+        span: "full",
+      },
+      {
+        name: "experienceYears",
+        label: "Years of warehouse experience",
+        type: "number",
+        min: 0,
+        max: 60,
+        placeholder: "0",
+        span: "half",
+      },
+      {
+        name: "forklift",
+        label: "Forklift certified?",
+        type: "text",
+        required: true,
+        requiredError: "Choose yes or no.",
+      },
+      {
+        name: "lift",
+        label: "Able to lift 50 lbs?",
+        type: "text",
+        required: true,
+        requiredError: "Choose yes or no.",
+      },
+      {
+        name: "startDate",
+        label: "Availability or start date",
+        type: "date",
+        span: "half",
+      },
+      {
+        name: "experience",
+        label: "Warehouse experience",
+        type: "textarea",
+        span: "full",
+        placeholder: "The warehouse work you have done.",
+        maxLength: 4000,
+      },
+      {
+        name: "notes",
+        label: "Anything else",
+        type: "textarea",
+        span: "full",
+        placeholder: "Anything else you want the office to know.",
+        maxLength: 4000,
+      },
+    ],
+  },
   contact: {
     kind: "contact",
     title: "Write the office",
@@ -308,11 +416,49 @@ export function cdlFileError(file: { name: string; size: number; type: string })
 }
 
 export function safeCdlFilename(name: string) {
-  const base = name.split(/[/\\]/).pop() ?? "cdl";
+  return safeUploadFilename(name, CDL_EXTENSIONS, "cdl.pdf");
+}
+
+const RESUME_EXTENSIONS = new Set(["pdf", "doc", "docx"]);
+
+const RESUME_MIME_TYPES = new Set([
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+]);
+
+export function resumeFileError(file: { name: string; size: number; type: string }) {
+  if (file.size <= 0) return "That file is empty. Choose a PDF, DOC, or DOCX.";
+  if (file.size > CDL_MAX_BYTES) return "That file is over 25MB. Choose a smaller copy.";
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const type = file.type.toLowerCase();
+  const extensionOk = RESUME_EXTENSIONS.has(extension);
+  const typeOk = !type || type === "application/octet-stream" || RESUME_MIME_TYPES.has(type);
+  if (!extensionOk || !typeOk) return "Use a PDF, DOC, or DOCX.";
+  return null;
+}
+
+export function safeUploadFilename(name: string, allowed: Set<string>, fallback: string) {
+  const base = name.split(/[/\\]/).pop() ?? fallback;
   const cleaned = base.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+/, "").slice(0, 80);
   const extension = cleaned.split(".").pop()?.toLowerCase() ?? "";
-  if (!CDL_EXTENSIONS.has(extension)) return "cdl.pdf";
-  return cleaned || `cdl.${extension}`;
+  if (!allowed.has(extension)) return fallback;
+  return cleaned || fallback;
+}
+
+export function safeResumeFilename(name: string) {
+  return safeUploadFilename(name, RESUME_EXTENSIONS, "resume.pdf");
+}
+
+export function resumeContentType(name: string, type: string) {
+  const normalized = type.toLowerCase();
+  if (RESUME_MIME_TYPES.has(normalized)) return normalized;
+  const extension = name.split(".").pop()?.toLowerCase();
+  if (extension === "doc") return "application/msword";
+  if (extension === "docx") {
+    return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  }
+  return "application/pdf";
 }
 
 export function cdlContentType(name: string, type: string) {
@@ -361,7 +507,7 @@ export function validateForm(kind: unknown, raw: unknown): ValidationResult {
     fields[field.name] = value;
 
     if (field.required && !value) {
-      errors[field.name] = `Enter your ${field.label.toLowerCase()}.`;
+      errors[field.name] = field.requiredError ?? `Enter your ${field.label.toLowerCase()}.`;
       continue;
     }
     if (!value) continue;
@@ -376,7 +522,7 @@ export function validateForm(kind: unknown, raw: unknown): ValidationResult {
       }
     }
     if (field.type === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-      errors[field.name] = "Choose a ship date.";
+      errors[field.name] = field.name === "shipDate" ? "Choose a ship date." : "Choose a date.";
     }
     if (field.type === "number") {
       const numeric = Number(value);
@@ -389,6 +535,25 @@ export function validateForm(kind: unknown, raw: unknown): ValidationResult {
     }
     if (field.name === "licenseNumber" && !/^[A-Za-z0-9][A-Za-z0-9 -]{3,39}$/.test(value)) {
       errors[field.name] = "Use the number printed on your license.";
+    }
+    if (field.name === "cityState" && value.length < 3) {
+      errors[field.name] = "Enter your city and state.";
+    }
+    if (field.name === "ssn") {
+      const ssnDigits = digits(value);
+      if (/[^0-9\s-]/.test(value) || ssnDigits.length !== 9) {
+        errors[field.name] = "Enter a 9-digit Social Security number.";
+      } else {
+        fields.ssn = `${ssnDigits.slice(0, 3)}-${ssnDigits.slice(3, 5)}-${ssnDigits.slice(5)}`;
+      }
+    }
+    if (field.name === "eighteen" || field.name === "forklift" || field.name === "lift") {
+      const answer = value.toLowerCase();
+      if (answer !== "yes" && answer !== "no") {
+        errors[field.name] = "Choose yes or no.";
+      } else {
+        fields[field.name] = answer === "yes" ? "Yes" : "No";
+      }
     }
   }
 
@@ -413,6 +578,8 @@ export function inquirySubject(kind: FormKind, fields: Record<string, string>) {
       return `Tracking request: load ${fields.loadNumber}`;
     case "career":
       return `Driver application: ${fields.name}`;
+    case "warehouse":
+      return `Warehouse application: ${fields.name}`;
     case "contact":
       return `Website message: ${fields.name}`;
   }

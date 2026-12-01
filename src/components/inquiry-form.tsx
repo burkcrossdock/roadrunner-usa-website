@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Upload, X } from "lucide-react";
+import { Check } from "lucide-react";
 import { site } from "@/config/site";
+import { FileDropzone } from "@/components/file-dropzone";
 import { cdlFileError, formSpecs, type FormKind, validateForm } from "@/lib/forms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -235,89 +236,18 @@ function CdlUpload({
   onFile: (file: File) => void;
   onClear: () => void;
 }) {
-  const [dragging, setDragging] = useState(false);
-
-  function take(list: FileList | null) {
-    const next = list?.[0];
-    if (next) onFile(next);
-  }
-
   return (
-    <div className="mt-5 grid gap-2">
-      <p className="flex items-center gap-2 text-sm leading-none font-medium">
-        Copy of your CDL
-        <span className="text-signal" aria-hidden>
-          *
-        </span>
-      </p>
-      {file ? (
-        <div
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDragging(false);
-            take(event.dataTransfer.files);
-          }}
-          className={cn(
-            "flex items-center justify-between gap-3 rounded-md border border-dashed bg-white px-4 py-4",
-            dragging ? "border-signal" : "border-line",
-          )}
-        >
-          <p className="min-w-0 truncate text-sm font-medium text-ink">{file.name}</p>
-          <button
-            type="button"
-            onClick={onClear}
-            className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-ink hover:text-signal"
-          >
-            <X className="size-4" aria-hidden />
-            Remove
-          </button>
-        </div>
-      ) : (
-        <label
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDragging(false);
-            take(event.dataTransfer.files);
-          }}
-          className={cn(
-            "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed bg-white px-4 py-8 text-center",
-            dragging ? "border-signal bg-signal/5" : "border-line",
-          )}
-        >
-          <span className="inline-flex size-10 items-center justify-center rounded-full bg-[#f2f1ed] text-signal">
-            <Upload className="size-5" aria-hidden />
-          </span>
-          <span className="text-sm font-medium text-ink">Click to upload your CDL · Max 25MB</span>
-          <input
-            id="career-cdl"
-            name="cdl"
-            type="file"
-            accept=".jpg,.jpeg,.png,.heic,.heif,.pdf,image/jpeg,image/png,image/heic,image/heif,application/pdf"
-            className="sr-only"
-            aria-invalid={Boolean(error)}
-            aria-describedby={error ? "career-cdl-error" : undefined}
-            onChange={(event) => {
-              take(event.target.files);
-              event.target.value = "";
-            }}
-          />
-        </label>
-      )}
-      {error ? (
-        <p id="career-cdl-error" className="text-sm text-signal">
-          {error}
-        </p>
-      ) : null}
-    </div>
+    <FileDropzone
+      id="career-cdl"
+      name="cdl"
+      label="Copy of your CDL"
+      hint="Click to upload your CDL · Max 25MB"
+      accept=".jpg,.jpeg,.png,.heic,.heif,.pdf,image/jpeg,image/png,image/heic,image/heif,application/pdf"
+      required
+      file={file}
+      error={error}
+      onFile={onFile}
+      onClear={onClear}
+    />
   );
 }

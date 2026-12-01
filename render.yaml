@@ -31,3 +31,5 @@ services:
         sync: false
       - key: SUBMISSIONS_DIR
         sync: false
+      - key: WAREHOUSE_HIRING
+        sync: false

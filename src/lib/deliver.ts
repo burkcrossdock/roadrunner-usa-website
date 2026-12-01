@@ -4,12 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import nodemailer from "nodemailer";
 import { site } from "@/config/site";
-import {
-  type FormKind,
-  inquirySubject,
-  inquiryText,
-  safeCdlFilename,
-} from "@/lib/forms";
+import { type FormKind, inquirySubject, inquiryText } from "@/lib/forms";
 
 export type DeliveryReport = {
   id: string;
@@ -22,6 +17,7 @@ export type InquiryAttachment = {
   filename: string;
   contentType: string;
   data: Buffer;
+  role?: "cdl" | "id" | "resume";
 };
 
 const hits = new Map<string, number[]>();
@@ -99,11 +95,30 @@ function safeAddress(value: string | undefined) {
   return cleaned.includes("@") ? cleaned : undefined;
 }
 
+function redactFields(fields: Record<string, string>) {
+  if (!fields.ssn) return fields;
+  return { ...fields, ssn: "[redacted]" };
+}
+
+function attachmentNote(attachments?: InquiryAttachment[]) {
+  if (!attachments?.length) return "";
+  const lines = attachments.map((file) => {
+    const label =
+      file.role === "resume"
+        ? "Resume attached"
+        : file.role === "id"
+          ? "ID file attached"
+          : "CDL file attached";
+    return `${label}: ${file.filename}`;
+  });
+  return `\n\n${lines.join("\n")}`;
+}
+
 async function sendSmtp(
   subject: string,
   text: string,
   replyTo?: string,
-  attachment?: InquiryAttachment,
+  attachments?: InquiryAttachment[],
 ) {
   const host = process.env.SMTP_HOST;
   const user = process.env.SMTP_USER;
@@ -124,15 +139,11 @@ async function sendSmtp(
     replyTo,
     subject,
     text,
-    attachments: attachment
-      ? [
-          {
-            filename: attachment.filename,
-            content: attachment.data,
-            contentType: attachment.contentType,
-          },
-        ]
-      : undefined,
+    attachments: attachments?.map((file) => ({
+      filename: file.filename,
+      content: file.data,
+      contentType: file.contentType,
+    })),
   });
   return true;
 }
@@ -141,7 +152,7 @@ async function sendResend(
   subject: string,
   text: string,
   replyTo?: string,
-  attachment?: InquiryAttachment,
+  attachments?: InquiryAttachment[],
 ) {
   const key = process.env.RESEND_API_KEY;
   if (!key) return false;
@@ -158,14 +169,10 @@ async function sendResend(
       reply_to: replyTo,
       subject,
       text,
-      attachments: attachment
-        ? [
-            {
-              filename: attachment.filename,
-              content: attachment.data.toString("base64"),
-            },
-          ]
-        : undefined,
+      attachments: attachments?.map((file) => ({
+        filename: file.filename,
+        content: file.data.toString("base64"),
+      })),
     }),
   });
 
@@ -191,15 +198,16 @@ async function sendWebhook(record: unknown) {
 }
 
 async function storeAttachment(id: string, attachment: InquiryAttachment) {
-  const filename = safeCdlFilename(attachment.filename);
+  const filename = attachment.filename.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+/, "").slice(0, 80) || "file";
+  const prefix = attachment.role ? `${attachment.role}-` : "";
   const directories = [submissionsDir(), path.join(tmpdir(), "roadrunner-usa-submissions")];
   const failures: string[] = [];
 
   for (const dir of directories) {
     try {
       await mkdir(dir, { recursive: true });
-      await writeFile(path.join(dir, `${id}-${filename}`), attachment.data);
-      return filename;
+      await writeFile(path.join(dir, `${id}-${prefix}${filename}`), attachment.data);
+      return `${prefix}${filename}`;
     } catch (error) {
       const message = error instanceof Error ? error.message : "write failed";
       failures.push(`${dir}: ${message}`);
@@ -213,23 +221,25 @@ async function storeAttachment(id: string, attachment: InquiryAttachment) {
 export async function deliverInquiry(
   kind: FormKind,
   fields: Record<string, string>,
-  attachment?: InquiryAttachment,
+  attachments?: InquiryAttachment[],
 ): Promise<DeliveryReport> {
   warnIfUnconfigured();
   const id = randomUUID();
-  const savedFile = attachment ? await storeAttachment(id, attachment) : null;
+  const savedNames: string[] = [];
+  for (const file of attachments ?? []) {
+    const saved = await storeAttachment(id, file);
+    if (saved) savedNames.push(saved);
+  }
   const record = {
     id,
     kind,
     createdAt: new Date().toISOString(),
-    fields,
+    fields: redactFields(fields),
     to: recipient(),
-    cdlFile: savedFile,
+    files: savedNames,
   };
   const subject = inquirySubject(kind, fields).replace(/[\r\n]/g, " ");
-  const text = attachment
-    ? `${inquiryText(kind, fields)}\n\nCDL file attached: ${attachment.filename}`
-    : inquiryText(kind, fields);
+  const text = `${inquiryText(kind, fields)}${attachmentNote(attachments)}`;
   const replyTo = safeAddress(fields.email);
 
   let stored = false;
@@ -246,13 +256,13 @@ export async function deliverInquiry(
 
   if (process.env.SMTP_HOST) {
     try {
-      emailed = await sendSmtp(subject, text, replyTo, attachment);
+      emailed = await sendSmtp(subject, text, replyTo, attachments);
     } catch (error) {
       failures.push(error instanceof Error ? error.message : "SMTP send failed.");
     }
   } else if (process.env.RESEND_API_KEY) {
     try {
-      emailed = await sendResend(subject, text, replyTo, attachment);
+      emailed = await sendResend(subject, text, replyTo, attachments);
     } catch (error) {
       failures.push(error instanceof Error ? error.message : "Resend send failed.");
     }
@@ -276,9 +286,9 @@ export async function deliverInquiry(
     console.error(`[inquiries] Partial delivery for ${id}: ${failures.join(" | ")}`);
   }
 
-  if (attachment && !emailed) {
+  if (attachments?.length && !emailed) {
     throw new Error(
-      `CDL file for ${id} was not emailed. Set SMTP_HOST, SMTP_USER, and SMTP_PASS, or RESEND_API_KEY.`,
+      `Application files for ${id} were not emailed. Set SMTP_HOST, SMTP_USER, and SMTP_PASS, or RESEND_API_KEY.`,
     );
   }
 

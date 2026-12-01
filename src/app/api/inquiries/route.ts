@@ -1,12 +1,18 @@
 import { deliverInquiry, rateLimit, type InquiryAttachment } from "@/lib/deliver";
+import { warehouseHiringOpen } from "@/lib/hiring";
 import {
   CDL_MAX_BYTES,
   cdlContentType,
   cdlFileError,
+  resumeContentType,
+  resumeFileError,
   safeCdlFilename,
+  safeResumeFilename,
   validateForm,
   type FormKind,
 } from "@/lib/forms";
+
+const MAX_MULTIPART_BYTES = CDL_MAX_BYTES * 2 + 1024 * 1024;
 
 function clientIp(request: Request) {
   return (
@@ -35,6 +41,13 @@ function invalidBody() {
   );
 }
 
+function positionFilled() {
+  return Response.json(
+    { ok: false, errors: { form: "This position has been filled." } },
+    { status: 403 },
+  );
+}
+
 export async function POST(request: Request) {
   const contentType = request.headers.get("content-type") ?? "";
   if (contentType.includes("multipart/form-data")) {
@@ -60,6 +73,8 @@ async function postJson(request: Request) {
 
   if (!rateLimit(clientIp(request))) return tooMany();
 
+  if (payload.kind === "warehouse" && !warehouseHiringOpen()) return positionFilled();
+
   const result = validateForm(payload.kind, payload.fields);
   if (!result.ok) {
     return Response.json({ ok: false, errors: result.errors }, { status: 400 });
@@ -72,12 +87,22 @@ async function postJson(request: Request) {
     );
   }
 
+  if (result.kind === "warehouse") {
+    return Response.json(
+      {
+        ok: false,
+        errors: { identification: "Add a copy of your driver's license or state ID." },
+      },
+      { status: 400 },
+    );
+  }
+
   return finish(result.kind, result.fields);
 }
 
 async function postMultipart(request: Request) {
   const length = Number(request.headers.get("content-length") || 0);
-  if (length > CDL_MAX_BYTES + 256 * 1024) {
+  if (length > MAX_MULTIPART_BYTES) {
     return Response.json(
       { ok: false, errors: { cdl: "That file is over 25MB. Choose a smaller copy." } },
       { status: 413 },
@@ -108,9 +133,15 @@ async function postMultipart(request: Request) {
     }
   }
 
+  if (form.get("kind") === "warehouse" && !warehouseHiringOpen()) return positionFilled();
+
   const result = validateForm(form.get("kind"), fields);
   if (!result.ok) {
     return Response.json({ ok: false, errors: result.errors }, { status: 400 });
+  }
+
+  if (result.kind === "warehouse") {
+    return acceptWarehouse(form, result.fields);
   }
 
   const upload = form.get("cdl");
@@ -143,18 +174,83 @@ async function postMultipart(request: Request) {
     filename,
     contentType: cdlContentType(filename, upload.type),
     data,
+    role: "cdl",
   };
 
-  return finish(result.kind, result.fields, attachment);
+  return finish(result.kind, result.fields, [attachment]);
+}
+
+async function acceptWarehouse(form: FormData, fields: Record<string, string>) {
+  const idUpload = form.get("identification");
+  if (!(idUpload instanceof File)) {
+    return Response.json(
+      {
+        ok: false,
+        errors: { identification: "Add a copy of your driver's license or state ID." },
+      },
+      { status: 400 },
+    );
+  }
+
+  const idError = cdlFileError({ name: idUpload.name, size: idUpload.size, type: idUpload.type });
+  if (idError) {
+    return Response.json({ ok: false, errors: { identification: idError } }, { status: 400 });
+  }
+
+  const idData = Buffer.from(await idUpload.arrayBuffer());
+  if (idData.byteLength > CDL_MAX_BYTES) {
+    return Response.json(
+      { ok: false, errors: { identification: "That file is over 25MB. Choose a smaller copy." } },
+      { status: 413 },
+    );
+  }
+
+  const idName = safeCdlFilename(idUpload.name);
+  const attachments: InquiryAttachment[] = [
+    {
+      filename: idName,
+      contentType: cdlContentType(idName, idUpload.type),
+      data: idData,
+      role: "id",
+    },
+  ];
+
+  const resumeUpload = form.get("resume");
+  if (resumeUpload instanceof File && resumeUpload.size > 0) {
+    const resumeError = resumeFileError({
+      name: resumeUpload.name,
+      size: resumeUpload.size,
+      type: resumeUpload.type,
+    });
+    if (resumeError) {
+      return Response.json({ ok: false, errors: { resume: resumeError } }, { status: 400 });
+    }
+    const resumeData = Buffer.from(await resumeUpload.arrayBuffer());
+    if (resumeData.byteLength > CDL_MAX_BYTES) {
+      return Response.json(
+        { ok: false, errors: { resume: "That file is over 25MB. Choose a smaller copy." } },
+        { status: 413 },
+      );
+    }
+    const resumeName = safeResumeFilename(resumeUpload.name);
+    attachments.push({
+      filename: resumeName,
+      contentType: resumeContentType(resumeName, resumeUpload.type),
+      data: resumeData,
+      role: "resume",
+    });
+  }
+
+  return finish("warehouse", fields, attachments);
 }
 
 async function finish(
   kind: FormKind,
   fields: Record<string, string>,
-  attachment?: InquiryAttachment,
+  attachments?: InquiryAttachment[],
 ) {
   try {
-    const delivery = await deliverInquiry(kind, fields, attachment);
+    const delivery = await deliverInquiry(kind, fields, attachments);
     return Response.json({ ok: true, id: delivery.id });
   } catch (error) {
     console.error(error);
