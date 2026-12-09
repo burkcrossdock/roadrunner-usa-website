@@ -48,7 +48,7 @@ export function AnnouncementBar() {
         </a>
 
         <Link
-          href="/careers"
+          href="/driver-application"
           className="inline-flex shrink-0 items-center rounded-full bg-[#e10600] px-3.5 py-1.5 text-[13px] font-semibold text-white hover:bg-[#c40500]"
         >
           Apply now →

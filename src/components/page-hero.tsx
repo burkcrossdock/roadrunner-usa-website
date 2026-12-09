@@ -4,10 +4,12 @@ export function PageHero({
   eyebrow,
   title,
   lede,
+  children,
 }: {
   eyebrow: string;
   title: string;
   lede: string;
+  children?: React.ReactNode;
 }) {
   return (
     <section className="border-b border-line bg-cream">
@@ -17,6 +19,7 @@ export function PageHero({
           {title}
         </h1>
         <p className="mt-6 max-w-2xl text-lg leading-8 text-muted-foreground">{lede}</p>
+        {children}
       </Container>
     </section>
   );

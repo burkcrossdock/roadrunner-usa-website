@@ -257,9 +257,9 @@ export function HomePage() {
               Drive a dry van on a round trip you can describe in one sentence.
             </h2>
             <p className="mt-5 text-lg leading-8 text-ink/75">
-              Our drivers run our core lane between Southern California and Dallas, Texas. To
-              apply, send your name, phone number, email, years of CDL experience, and a
-              short note about yourself. We&apos;ll go over pay and home time with you directly.
+              Our drivers run our core lane between Southern California and Dallas, Texas.
+              Apply online in about 15 minutes: CDL, work history and consents all in one
+              application.
             </p>
             <Link
               href="/careers"
