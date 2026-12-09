@@ -14,6 +14,15 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    return [
+      {
+        source: "/driver-login",
+        destination: "https://driver-trip-report.onrender.com",
+        permanent: false,
+      },
+    ];
+  },
   async headers() {
     return [
       {

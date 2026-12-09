@@ -65,6 +65,11 @@ export function SiteFooter() {
                 </Link>
               </li>
               <li>
+                <Link className="hover:text-white" href="/driver-login">
+                  Driver Login
+                </Link>
+              </li>
+              <li>
                 <Link className="hover:text-white" href="/contact">
                   Contact
                 </Link>
