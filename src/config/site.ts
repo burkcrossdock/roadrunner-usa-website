@@ -155,6 +155,7 @@ export const nav = [
   { href: "/careers", label: "Careers" },
   { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },
+  { href: "/driver-login", label: "Driver Login" },
 ] as const;
 
 export const photos = {

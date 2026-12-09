@@ -100,7 +100,7 @@ export function SiteHeader() {
             <Logo priority />
           </Link>
           <nav
-            className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-x-6 whitespace-nowrap xl:flex"
+            className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-x-3.5 whitespace-nowrap xl:flex"
             aria-label="Primary"
           >
             {nav
