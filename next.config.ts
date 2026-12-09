@@ -18,7 +18,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/driver-login",
-        destination: "https://driver-trip-report.onrender.com",
+        destination: "https://drivers.rdrunnerusa.com",
         permanent: false,
       },
     ];
